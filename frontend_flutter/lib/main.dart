@@ -1,121 +1,337 @@
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 
 void main() {
-  runApp(const MyApp());
+  runApp(const FoodPleaseApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class FoodPleaseApp extends StatelessWidget {
+  const FoodPleaseApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      title: 'FoodPlease Management',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(primaryColor: Colors.orange, useMaterial3: true),
+      home: const BaseHomeScreen(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class BaseHomeScreen extends StatefulWidget {
+  const BaseHomeScreen({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<BaseHomeScreen> createState() => _BaseHomeScreenState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _BaseHomeScreenState extends State<BaseHomeScreen> {
+  int _selectedIndex = 0;
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
+  final List<Widget> _screens = [
+    const AdminStockScreen(),
+    const RepartidorPedidosScreen(),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: _screens[_selectedIndex],
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (int index) {
+          setState(() {
+            _selectedIndex = index;
+          });
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.admin_panel_settings),
+            label: 'Administrador (Stock)',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.local_shipping),
+            label: 'Repartidor (Pedidos)',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// --- VISTA 1: ADMINISTRADOR (CONEXIÓN REAL A DJANGO) ---
+class AdminStockScreen extends StatefulWidget {
+  const AdminStockScreen({super.key});
+
+  @override
+  State<AdminStockScreen> createState() => _AdminStockScreenState();
+}
+
+class _AdminStockScreenState extends State<AdminStockScreen> {
+  List<dynamic> productos = [];
+  bool cargando = true;
+
+  @override
+  void initState() {
+    super.initState(); // <-- Corregido aquí
+    obtenerProductosDesdeDjango();
+  }
+
+  Future<void> obtenerProductosDesdeDjango() async {
+    try {
+      final url = Uri.parse('http://127.0.0.1:8000/api/productos/');
+      final respuesta = await http.get(url);
+
+      if (respuesta.statusCode == 200) {
+        setState(() {
+          productos = json.decode(respuesta.body);
+          cargando = false;
+        });
+      }
+    } catch (e) {
+      setState(() {
+        cargando = false;
+      });
+      print("Error de conexión: $e");
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
     return Scaffold(
       appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
+        title: const Text('Panel Administrador - Stock Crítico (En Vivo)'),
+        backgroundColor: Colors.amber,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: () {
+              setState(() => cargando = true);
+              obtenerProductosDesdeDjango();
+            },
+          ),
+        ],
       ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
+      body: cargando
+          ? const Center(child: CircularProgressIndicator())
+          : Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Inventario en Tiempo Real desde Django',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: productos.isEmpty
+                        ? const Center(
+                            child: Text('No hay productos en la base de datos'),
+                          )
+                        : ListView.builder(
+                            itemCount: productos.length,
+                            itemBuilder: (context, index) {
+                              final prod = productos[index];
+                              final bool esCritico =
+                                  prod['es_stock_critico'] ?? false;
+
+                              return Card(
+                                color: esCritico
+                                    ? Colors.red.shade50
+                                    : Colors.white,
+                                shape: esCritico
+                                    ? RoundedRectangleBorder(
+                                        side: BorderSide(
+                                          color: Colors.red.shade300,
+                                          width: 2,
+                                        ),
+                                        borderRadius: BorderRadius.circular(12),
+                                      )
+                                    : null,
+                                margin: const EdgeInsets.symmetric(vertical: 8),
+                                child: ListTile(
+                                  leading: Icon(
+                                    esCritico
+                                        ? Icons.warning_amber_rounded
+                                        : Icons.check_circle_outline,
+                                    color: esCritico
+                                        ? Colors.red
+                                        : Colors.green,
+                                    size: 30,
+                                  ),
+                                  title: Text(
+                                    prod['nombre'],
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    'Categoría: ${prod['categoria_nombre'] ?? 'General'} | Precio: \$${prod['precio']}',
+                                  ),
+                                  trailing: Container(
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(
+                                      color: esCritico
+                                          ? Colors.red
+                                          : Colors.grey.shade300,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      'Stock: ${prod['stock']}',
+                                      style: TextStyle(
+                                        color: esCritico
+                                            ? Colors.white
+                                            : Colors.black,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+}
+
+// --- VISTA 2: REPARTIDOR (RUTAS Y CAMBIO DE ESTADO SIMULADO) ---
+class RepartidorPedidosScreen extends StatefulWidget {
+  const RepartidorPedidosScreen({super.key});
+
+  @override
+  State<RepartidorPedidosScreen> createState() =>
+      _RepartidorPedidosScreenState();
+}
+
+class _RepartidorPedidosScreenState extends State<RepartidorPedidosScreen> {
+  final List<String> estados = [
+    'RECIBIDO',
+    'PREPARACION',
+    'LISTO',
+    'CAMINO',
+    'ENTREGADO',
+  ];
+
+  List<dynamic> pedidos = [
+    {
+      "id": 1,
+      "cliente": "Juan Pérez",
+      "direccion": "Calle Blanco Encalada 450, Penco",
+      "estado": "RECIBIDO",
+    },
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Panel Repartidor - Pedidos'),
+        backgroundColor: Colors.orange,
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(16.0),
         child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+            const Text(
+              'Hojas de Ruta Disponibles',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: ListView.builder(
+                itemCount: pedidos.length,
+                itemBuilder: (context, index) {
+                  final pedido = pedidos[index];
+                  return Card(
+                    margin: const EdgeInsets.symmetric(vertical: 8),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Pedido #${pedido['id']}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
+                              ),
+                              Chip(
+                                label: Text(pedido['estado']),
+                                backgroundColor: Colors.orange.shade100,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Cliente: ${pedido['cliente']}',
+                            style: const TextStyle(fontSize: 14),
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.location_on,
+                                color: Colors.red,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  'Destino: ${pedido['direccion']}',
+                                  style: const TextStyle(color: Colors.grey),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Actualizar Estado:',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 6),
+                          DropdownButton<String>(
+                            value: pedido['estado'],
+                            isExpanded: true,
+                            items: estados.map((String valor) {
+                              return DropdownMenuItem<String>(
+                                value: valor,
+                                child: Text(valor),
+                              );
+                            }).toList(),
+                            onChanged: (nuevoEstado) {
+                              setState(() {
+                                pedido['estado'] = nuevoEstado;
+                              });
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Pedido #${pedido['id']} actualizado a $nuevoEstado',
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
           ],
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
       ),
     );
   }
